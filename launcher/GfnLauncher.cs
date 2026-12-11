@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 
 // Same idea as SalsaNOWUpdater.exe: tiny exe, downloads the real script, runs it.
@@ -30,6 +31,24 @@ class GfnLauncher
         throw new IOException("no writable directory");
     }
 
+    const string PwshUrl = "https://github.com/PowerShell/PowerShell/releases/download/v7.5.4/PowerShell-7.5.4-win-x64.zip";
+
+    // powershell.exe is blocked in the session; use a portable PowerShell 7 instead (like SalsaNOW does).
+    static string EnsurePwsh(string dir)
+    {
+        string root = Path.Combine(Path.GetDirectoryName(dir), "pwsh");
+        string exe = Path.Combine(root, "pwsh.exe");
+        if (File.Exists(exe)) return exe;
+        Directory.CreateDirectory(root);
+        string zip = Path.Combine(Path.GetDirectoryName(dir), "pwsh.zip");
+        Console.WriteLine("downloading PowerShell 7 (~110 MB)...");
+        using (var wc = new WebClient()) wc.DownloadFile(PwshUrl, zip);
+        Console.WriteLine("extracting...");
+        ZipFile.ExtractToDirectory(zip, root);
+        File.Delete(zip);
+        return exe;
+    }
+
     static int Main()
     {
         string step = "init";
@@ -49,10 +68,12 @@ class GfnLauncher
                 if (!File.Exists(cfg)) wc.DownloadFile(Base + "/config.json" + v, cfg);
             }
             Console.WriteLine("downloaded to " + dir);
-            step = "start powershell";
+            step = "get pwsh";
+            string pwsh = EnsurePwsh(dir);
+            step = "start pwsh";
             var p = Process.Start(new ProcessStartInfo
             {
-                FileName = "powershell.exe",
+                FileName = pwsh,
                 Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + ps1 + "\" -Config \"" + cfg + "\"",
                 UseShellExecute = false
             });
