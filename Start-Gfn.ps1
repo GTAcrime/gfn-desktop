@@ -55,7 +55,7 @@ Step 'restore registry' {
 }
 Step 'restore saved paths' {
   foreach ($p in $cfg.savedPaths) {
-    $src = Join-Path "$data\Saves" (($p -replace '[\/:%]', '_'))
+    $src = Join-Path "$data\Saves" (($p -replace '[^A-Za-z0-9]', '_'))
     $dst = [Environment]::ExpandEnvironmentVariables($p)
     if (Test-Path $src) { New-Item -ItemType Directory -Force $dst | Out-Null; robocopy $src $dst /E /NFL /NDL /NJH /NJS | Out-Null }
   }
@@ -99,26 +99,47 @@ if ($cfg.startupBatch -and $cfg.startupBatch.Count -gt 1) { Step 'startup batch'
   Start-Process cmd.exe -ArgumentList '/c', "`"$bat`"" -WindowStyle Hidden
 } }
 
-# 6. Background loop: persist registry/saves, kill anti-cheat, keep shell alive
+# 6. Background loop
+Add-Type -Namespace G -Name U -MemberDefinition @'
+[DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern IntPtr FindWindow(string cls, string cap);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+'@
+function Test-ExplorerWindow($cls, $ids) {
+  $h = [G.U]::FindWindow($cls, $null)
+  if ($h -eq [IntPtr]::Zero -or -not [G.U]::IsWindowVisible($h)) { return $false }
+  $procId = 0; [void][G.U]::GetWindowThreadProcessId($h, [ref]$procId)
+  return ($ids -contains [int]$procId)
+}
+function Test-Desktop {
+  $ids = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+  if ($ids.Count -eq 0) { return $false }
+  return ((Test-ExplorerWindow 'Progman' $ids) -and (Test-ExplorerWindow 'Shell_TrayWnd' $ids))
+}
+
 Log 'running; Ctrl+C to stop'
 $eac = 'EasyAntiCheat_EOS_Setup','EasyAntiCheat_Setup','EasyAntiCheat','EasyAntiCheat_EOS'
 $tick = 0
 while ($true) {
-  Start-Sleep 5; $tick++
+  Start-Sleep -Milliseconds 500; $tick++
   try {
-    if ($cfg.killAntiCheat) {
-      $p = Get-Process $eac -ErrorAction SilentlyContinue
-      if ($p) { $p | Stop-Process -Force; Log 'killed anti-cheat process(es)' 'WARN' }
+    # GFN's own black "CustomExplorer" window covers the desktop: close it (same as SalsaNOW)
+    $w = [G.U]::FindWindow($null, 'CustomExplorer')
+    if ($w -ne [IntPtr]::Zero) { [void][G.U]::SendMessage($w, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+
+    if ($tick % 10 -eq 0) {   # every 5 s
+      if ($cfg.killAntiCheat) {
+        $p = Get-Process $eac -ErrorAction SilentlyContinue
+        if ($p) { $p | Stop-Process -Force; Log 'killed anti-cheat process(es)' 'WARN' }
+      }
+      if ($shellExe -and -not (Test-Desktop)) { Log 'desktop not available, starting shell' 'WARN'; Start-Process $shellExe -WorkingDirectory (Split-Path $shellExe) }
     }
-    if ($shellExe) {
-      $n = [IO.Path]::GetFileNameWithoutExtension($shellExe)
-      if (-not (Get-Process $n -ErrorAction SilentlyContinue)) { Log "restarting $n" 'WARN'; Start-Process $shellExe -WorkingDirectory (Split-Path $shellExe) }
-    }
-    if ($tick % 6 -eq 0) {   # every 30 s
+    if ($tick % 60 -eq 0) {   # every 30 s
       foreach ($r in $cfg.registryKeys) { reg export $r.key (Join-Path "$data\Registry" $r.file) /y 2>&1 | Out-Null }
       foreach ($p in $cfg.savedPaths) {
         $src = [Environment]::ExpandEnvironmentVariables($p)
-        $dst = Join-Path "$data\Saves" (($p -replace '[\/:%]', '_'))
+        $dst = Join-Path "$data\Saves" (($p -replace '[^A-Za-z0-9]', '_'))
         if (Test-Path $src) { robocopy $src $dst /E /NFL /NDL /NJH /NJS | Out-Null }
       }
     }
