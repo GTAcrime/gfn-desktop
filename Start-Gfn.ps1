@@ -106,21 +106,28 @@ Add-Type -Namespace G -Name U -MemberDefinition @'
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
 '@
-function Test-ExplorerWindow($cls, $ids) {
+function Get-WinInfo($cls, $ids) {
   $h = [G.U]::FindWindow($cls, $null)
-  if ($h -eq [IntPtr]::Zero -or -not [G.U]::IsWindowVisible($h)) { return $false }
-  $procId = 0; [void][G.U]::GetWindowThreadProcessId($h, [ref]$procId)
-  return ($ids -contains [int]$procId)
+  if ($h -eq [IntPtr]::Zero) { return "$cls=none" }
+  $vis = [G.U]::IsWindowVisible($h)
+  [uint32]$wpid = 0
+  [void][G.U]::GetWindowThreadProcessId($h, [ref]$wpid)
+  $pname = (Get-Process -Id $wpid -ErrorAction SilentlyContinue).ProcessName
+  $ok = $vis -and ($ids -contains [int]$wpid)
+  return [pscustomobject]@{ Text = "$cls=found vis=$vis pid=$wpid proc=$pname"; Ok = $ok }
 }
 function Test-Desktop {
   $ids = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-  if ($ids.Count -eq 0) { return $false }
-  return ((Test-ExplorerWindow 'Progman' $ids) -and (Test-ExplorerWindow 'Shell_TrayWnd' $ids))
+  $p = Get-WinInfo 'Progman' $ids
+  $t = Get-WinInfo 'Shell_TrayWnd' $ids
+  $script:desktopInfo = "explorer pids=[$($ids -join ',')] " + $(if ($p -is [string]) { $p } else { $p.Text }) + ' | ' + $(if ($t -is [string]) { $t } else { $t.Text })
+  return ((($p -isnot [string]) -and $p.Ok) -or (($t -isnot [string]) -and $t.Ok))
 }
 
 Log 'running; Ctrl+C to stop'
 $eac = 'EasyAntiCheat_EOS_Setup','EasyAntiCheat_Setup','EasyAntiCheat','EasyAntiCheat_EOS'
 $tick = 0
+$lastShellStart = (Get-Date).AddMinutes(-1); $desktopLogged = $false
 while ($true) {
   Start-Sleep -Milliseconds 500; $tick++
   try {
@@ -133,7 +140,13 @@ while ($true) {
         $p = Get-Process $eac -ErrorAction SilentlyContinue
         if ($p) { $p | Stop-Process -Force; Log 'killed anti-cheat process(es)' 'WARN' }
       }
-      if ($shellExe -and -not (Test-Desktop)) { Log 'desktop not available, starting shell' 'WARN'; Start-Process $shellExe -WorkingDirectory (Split-Path $shellExe) }
+      if ($shellExe -and -not (Test-Desktop)) {
+        if (((Get-Date) - $lastShellStart).TotalSeconds -ge 30) {
+          Log "desktop not available ($desktopInfo), starting shell" 'WARN'
+          Start-Process $shellExe -WorkingDirectory (Split-Path $shellExe)
+          $lastShellStart = Get-Date
+        }
+      } elseif (-not $desktopLogged) { Log "desktop ok ($desktopInfo)"; $desktopLogged = $true }
     }
     if ($tick % 60 -eq 0) {   # every 30 s
       foreach ($r in $cfg.registryKeys) { reg export $r.key (Join-Path "$data\Registry" $r.file) /y 2>&1 | Out-Null }
