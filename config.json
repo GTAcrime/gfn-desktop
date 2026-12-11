@@ -1,0 +1,26 @@
+{
+  "dataDir": "I:\\GFNData",
+  "wallpaper": "",
+  "darkMode": true,
+  "killAntiCheat": true,
+  "desktop": {
+    "name": "Zxplorer",
+    "url": "https://salsanowfiles.work/ExplorerContents/versions/Zxplorer-portable-20261028-2002.zip",
+    "exeName": "StartDesktop.exe",
+    "run": true
+  },
+  "apps": [],
+  "registryKeys": [
+    {
+      "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "file": "ExplorerAdvanced.reg"
+    }
+  ],
+  "savedPaths": [
+    "%USERPROFILE%\\Desktop"
+  ],
+  "startupBatch": [
+    "@echo off",
+    "rem commands to run at session start, one per line"
+  ]
+}
