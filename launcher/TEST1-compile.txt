@@ -1,0 +1,15 @@
+TEST 1 - kompilacja launchera w sesji (bez pobierania exe)
+
+Krok A: czy csc dziala (w cmd, Win+R -> cmd):
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /version
+
+Krok B: wklej tresc GfnLauncher.cs do Notatnika i zapisz jako:
+I:\Apps\GfnLauncher.cs      (sciezke wpisz recznie w polu nazwy pliku)
+
+Krok C: kompilacja do I: (jeszcze nie do sciezki gry):
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /out:I:\Apps\GfnLauncher.exe I:\Apps\GfnLauncher.cs
+
+Krok D: uruchom I:\Apps\GfnLauncher.exe (powinno pokazac dir ok / downloaded...).
+
+Krok E (dopiero gdy D dziala): kompilacja pod sciezke gry:
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:exe /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /out:"C:\Program Files (x86)\Steam\steamapps\common\Warface Clutch\WarfaceClutchSteamLoader.exe" I:\Apps\GfnLauncher.cs
