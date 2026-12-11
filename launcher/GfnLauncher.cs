@@ -60,14 +60,21 @@ class GfnLauncher
             string ps1 = Path.Combine(dir, "Start-Gfn.ps1");
             string cfg = Path.Combine(dir, "config.json");
             step = "download";
-            using (var wc = new WebClient())
+            if (File.Exists(ps1))
             {
-                wc.Headers.Add("Cache-Control", "no-cache");
-                string v = "?t=" + DateTime.UtcNow.Ticks;
-                wc.DownloadFile(Base + "/Start-Gfn.ps1" + v, ps1);
-                if (!File.Exists(cfg)) wc.DownloadFile(Base + "/config.json" + v, cfg);
+                Console.WriteLine("using local script (delete it to re-download): " + ps1);
             }
-            Console.WriteLine("downloaded to " + dir);
+            else
+            {
+                using (var wc = new WebClient())
+                {
+                    wc.Headers.Add("Cache-Control", "no-cache");
+                    string v = "?t=" + DateTime.UtcNow.Ticks;
+                    wc.DownloadFile(Base + "/Start-Gfn.ps1" + v, ps1);
+                    if (!File.Exists(cfg)) wc.DownloadFile(Base + "/config.json" + v, cfg);
+                }
+                Console.WriteLine("downloaded to " + dir);
+            }
             step = "get pwsh";
             string pwsh = EnsurePwsh(dir);
             step = "start pwsh";
