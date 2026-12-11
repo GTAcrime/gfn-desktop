@@ -8,12 +8,24 @@ param([string]$Config = (Join-Path $PSScriptRoot 'config.json'))
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-if (-not (Test-Path 'C:\Asgard')) { Write-Host '[!] Not a GeForce NOW session.'; exit 1 }
+$boot = Join-Path $env:TEMP 'gfn-boot.log'
+function BootLog($m) { $l = "{0} {1}" -f (Get-Date -Format s), $m; Write-Host $l; Add-Content $boot $l }
+BootLog "start; user=$env:USERNAME; I: exists=$(Test-Path 'I:'); Asgard exists=$(Test-Path 'C:\Asgard'); PS=$($PSVersionTable.PSVersion)"
+
+trap { BootLog "FATAL: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"; BootLog "log: $boot"; Read-Host 'Enter to close'; exit 1 }
+
+if (-not (Test-Path 'C:\Asgard')) { BootLog '[!] C:\Asgard not found - not a GeForce NOW session?'; Read-Host 'Enter to close'; exit 1 }
 
 $cfg  = Get-Content $Config -Raw | ConvertFrom-Json
 $data = $cfg.dataDir
+if (-not (Test-Path (Split-Path $data -Qualifier))) {
+  $fallback = Join-Path $env:USERPROFILE 'Documents\GFNData'
+  BootLog "drive for $data missing, using $fallback"
+  $data = $fallback
+}
 $logf = Join-Path $data 'gfn.log'
 New-Item -ItemType Directory -Force $data, "$data\Apps", "$data\Registry", "$data\Saves" | Out-Null
+BootLog "dataDir=$data"
 
 function Log($m, $lvl = 'INFO') {
   $l = "{0} [{1}] {2}" -f (Get-Date -Format s), $lvl, $m
