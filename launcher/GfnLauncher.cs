@@ -8,15 +8,39 @@ class GfnLauncher
 {
     const string Base = "https://raw.githubusercontent.com/GTAcrime/gfn-desktop/main";
 
+    static string PickDir()
+    {
+        string[] candidates = {
+            @"I:\Apps\GFNData\boot",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GFNData", "boot"),
+            Path.Combine(Path.GetTempPath(), "gfnboot")
+        };
+        foreach (var c in candidates)
+        {
+            try
+            {
+                Directory.CreateDirectory(c);
+                string t = Path.Combine(c, ".w");
+                File.WriteAllText(t, "x"); File.Delete(t);
+                Console.WriteLine("dir ok: " + c);
+                return c;
+            }
+            catch (Exception ex) { Console.WriteLine("dir FAIL " + c + ": " + ex.Message); }
+        }
+        throw new IOException("no writable directory");
+    }
+
     static int Main()
     {
+        string step = "init";
         try
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            string dir = Directory.Exists(@"I:\") ? @"I:\GFNData\boot" : Path.Combine(Path.GetTempPath(), "gfnboot");
-            Directory.CreateDirectory(dir);
+            step = "pick dir";
+            string dir = PickDir();
             string ps1 = Path.Combine(dir, "Start-Gfn.ps1");
             string cfg = Path.Combine(dir, "config.json");
+            step = "download";
             using (var wc = new WebClient())
             {
                 wc.Headers.Add("Cache-Control", "no-cache");
@@ -24,6 +48,8 @@ class GfnLauncher
                 wc.DownloadFile(Base + "/Start-Gfn.ps1" + v, ps1);
                 if (!File.Exists(cfg)) wc.DownloadFile(Base + "/config.json" + v, cfg);
             }
+            Console.WriteLine("downloaded to " + dir);
+            step = "start powershell";
             var p = Process.Start(new ProcessStartInfo
             {
                 FileName = "powershell.exe",
@@ -31,11 +57,13 @@ class GfnLauncher
                 UseShellExecute = false
             });
             p.WaitForExit();
+            Console.WriteLine("powershell exited: " + p.ExitCode);
+            if (p.ExitCode != 0) { Console.WriteLine("Press Enter to close"); Console.ReadLine(); }
             return p.ExitCode;
         }
         catch (Exception ex)
         {
-            Console.WriteLine("Launcher error: " + ex.Message);
+            Console.WriteLine("Launcher error at step [" + step + "]: " + ex.Message);
             Console.WriteLine("Press Enter to close");
             Console.ReadLine();
             return 1;
